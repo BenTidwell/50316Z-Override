@@ -21,6 +21,7 @@ int intake_on_off = 0;
 int controller_enable = 1;
 int color_is_blue = 0;
 int first_lift = 1;
+bool lift_tared = false;
 
 void left_button_pressed() {color_is_blue = 0; pros::screen::set_eraser(0x00FF0000); pros::screen::erase();}
 void right_button_pressed() {color_is_blue = 1; pros::screen::set_eraser(0x000000FF); pros::screen::erase();}
@@ -38,7 +39,7 @@ int lift_level = 0; // for Lift state state
 int Max_Height = 10;  // for lift states
 u_int32_t timer = pros::millis(); // timer for state changes
 float ypos_for_states; //for resetting lift after scoring and backing up
-MacroStates state = MacroStates::IDLE;
+MacroStates state = MacroStates::GRAB;
 int lift_heights[12]={0,400,650,700,900,1300,1500,1850,2000,2350,2600,2700};
 
 //Structure we will use later for a bunch of variables needed for AprilTag proccesing. 
@@ -116,8 +117,8 @@ pros::Distance lift_intake_sensor(1);
 pros::Optical left_color_sensor(18);
 pros::Optical right_color_sensor(19);
 // vertical tracking wheel
-lemlib::TrackingWheel vertical_tracking_wheel(&vert_rotation_sensor, lemlib::Omniwheel::NEW_2, .2);
-lemlib::TrackingWheel horizontal_tracking_wheel(&horv_rotation_sensor, lemlib::Omniwheel::NEW_2, 2.25);
+lemlib::TrackingWheel vertical_tracking_wheel(&vert_rotation_sensor, lemlib::Omniwheel::NEW_2, -.02);
+lemlib::TrackingWheel horizontal_tracking_wheel(&horv_rotation_sensor, lemlib::Omniwheel::NEW_2, 1.32);
 
 
 lemlib::OdomSensors sensors(&vertical_tracking_wheel, // vertical tracking wheel 1, set to null
@@ -334,7 +335,7 @@ void auto_1() {
 
 chassis.setPose(70,9,180);
 
-state = MacroStates::IDLE;
+state = MacroStates::GRAB;
 
 pros::delay(1000);
 
@@ -647,7 +648,8 @@ void competition_initialize() {}
  */
 void autonomous() {
 
-    liftMotors.tare_position();
+    liftMotors.tare_position_all();
+    lift_tared = true;
     liftMotors.move_absolute(intake_height,127);
     pros::delay(50);
     
@@ -689,6 +691,11 @@ void opcontrol() {
     // Scoring_Rollers.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
 
     state = MacroStates::GRAB;
+
+    if(!lift_tared) {
+        liftMotors.tare_position_all();
+        lift_tared = true;
+    }
 
     while (true) {
         
