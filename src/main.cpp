@@ -8,7 +8,7 @@
 #define WEST 4
 
 
-pros::adi::DigitalOut lift_intake('A'); 
+pros::adi::DigitalOut claw_pnematic('A'); 
 float Focal_Length = 172; //Constant for AprilTag proccesing
 float April_Tag_Size = 1.0f; //This describes what the size in inches the AprilTag is, as it can change in size every year
 float AprilTag_Angle_Trim = lemlib::degToRad(3.8);  // adjust for difference in angle between robot and sensor
@@ -26,24 +26,20 @@ void left_button_pressed() {color_is_blue = 0; pros::screen::set_eraser(0x00FF00
 void right_button_pressed() {color_is_blue = 1; pros::screen::set_eraser(0x000000FF); pros::screen::erase();}
 
 enum class  MacroStates {
-        LIFTING_INTAKE,
-        FLOOR_AND_LOADER_INTAKE,
-        FLOOR_AND_LOADER_OUTAKE,
-        READY_TO_SCORE,
-        READY_TO_STACK_INTAKE,
-        STACK_INTAKE,
-        LIFT_STATES,
+        LOOKING,
+        GRAB,
         SCORE,
+        LIFT_STATES,
         LIFT_RESET,
         IDLE
 };
 
-int lift_level = 1; // for Lift state state
-int Max_Height = 9;  // for lift states
+int lift_level = 0; // for Lift state state
+int Max_Height = 10;  // for lift states
 u_int32_t timer = pros::millis(); // timer for state changes
 float ypos_for_states; //for resetting lift after scoring and backing up
 MacroStates state = MacroStates::IDLE;
-int lift_heights[12]={0,175,515,725,1100,1275,1600,1850,2200,2350,2500,2750};
+int lift_heights[12]={0,400,650,700,900,1300,1500,1850,2000,2350,2600,2700};
 
 //Structure we will use later for a bunch of variables needed for AprilTag proccesing. 
 struct Tag_Detection
@@ -106,7 +102,6 @@ lemlib::Drivetrain drivetrain(&left_motors, // left motor group
 );
 
 pros::MotorGroup liftMotors({3,-7}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
-pros::Motor wristMotor({1}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
 pros::Motor Scoring_Rollers({11}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
 pros::Motor Intake_Rollers({17}, pros::MotorGearset::blue,pros::v5::MotorEncoderUnits::degrees);
 
@@ -117,7 +112,7 @@ pros::Imu imu(9);
 pros::Rotation vert_rotation_sensor(13);
 pros::Rotation horv_rotation_sensor(2);
 pros::Rotation lift_rotation_sensor(14);
-pros::Distance lift_intake_sensor(8);
+pros::Distance lift_intake_sensor(1);
 pros::Optical left_color_sensor(18);
 pros::Optical right_color_sensor(19);
 // vertical tracking wheel
@@ -354,7 +349,7 @@ chassis.turnToHeading(-90, 1000);
 chassis.moveToPoint(85,24,3000,{.forwards = false});
 pros::delay(1000);
 state = MacroStates::SCORE;
-pros::delay(1000);
+
 chassis.waitUntilDone();
 
 
@@ -444,10 +439,8 @@ void auton_selector() {
 
 void macro_state() {
     while (true) {
-        switch (state)
-        {
-        case MacroStates::IDLE:
-            Scoring_Rollers.move(0);
+
+        Scoring_Rollers.move(0);
             if (color_is_blue == 1)
             {
                 if (((left_color_sensor.get_hue()<120) && left_color_sensor.get_proximity()>=255) || 
@@ -465,10 +458,15 @@ void macro_state() {
                 }
             }
                         
-            lift_intake.set_value(false); 
-            break;
 
-        case MacroStates::LIFTING_INTAKE:
+        switch (state)
+        {
+        case MacroStates::IDLE:
+            
+            //lift_intake.set_value(false); 
+        break;
+
+        /*case MacroStates::LIFTING_INTAKE:
     
             liftMotors.move_absolute(intake_height,127);
             wristMotor.move_absolute(35,127);
@@ -488,8 +486,8 @@ void macro_state() {
                controller_enable = 1;
             }
             break; 
-                        
-        case MacroStates::FLOOR_AND_LOADER_INTAKE:
+        */                
+        /*case MacroStates::FLOOR_AND_LOADER_INTAKE:
             liftMotors.move_absolute(intake_height,127);
             wristMotor.move_absolute(35,127);
             Intake_Rollers.move(-127*intake_on_off); 
@@ -501,23 +499,50 @@ void macro_state() {
                 Intake_Rollers.move(-127*intake_on_off);
             }
             break;
-
-        case MacroStates::FLOOR_AND_LOADER_OUTAKE:
+        */
+        /*case MacroStates::FLOOR_AND_LOADER_OUTAKE:
             liftMotors.move_absolute(intake_height,127);
             wristMotor.move_absolute(25,127);
             Intake_Rollers.move(127);
             Scoring_Rollers.move(-127); 
             break;
-
-        case MacroStates::READY_TO_STACK_INTAKE:
-            Intake_Rollers.move(0);
+        */
+        
+        case MacroStates::LOOKING:
+           /* Intake_Rollers.move(0);
             Scoring_Rollers.move(0);
             wristMotor.move_absolute(630,127);
             pros::delay(0);                        // Add delay if needed
             liftMotors.move_absolute(0,127);
+            */
+           
+           if (lift_intake_sensor.get_distance()<40)
+           {
+            state = MacroStates::GRAB; 
+            }
+           
             break;
 
-        case MacroStates::STACK_INTAKE:
+        case MacroStates::GRAB:
+            claw_pnematic.set_value(false);
+
+            if(liftMotors.get_position() < 50)
+                liftMotors.move_absolute(100,127);
+            
+            break;
+
+        case MacroStates::SCORE:
+        
+        liftMotors.move(-127);
+        pros::delay(100);
+        liftMotors.move(0);
+        claw_pnematic.set_value(true);
+        ypos_for_states = vertical_tracking_wheel.getDistanceTraveled();
+        state = MacroStates::LIFT_RESET;
+        
+        break;        
+            
+        /*case MacroStates::STACK_INTAKE:
             Scoring_Rollers.move(127);
             wristMotor.move_absolute(240,127);
             pros::delay(500);
@@ -533,22 +558,22 @@ void macro_state() {
             ypos_for_states = vertical_tracking_wheel.getDistanceTraveled();
             state = MacroStates::LIFT_RESET;
             break;
-
+        */
+        
         case MacroStates::LIFT_RESET:
             if(fabs(vertical_tracking_wheel.getDistanceTraveled() - ypos_for_states) > 8)
             {
-                liftMotors.move_absolute(intake_height,127);
-                wristMotor.move_absolute(40,127);
-                state = MacroStates::IDLE;
+                liftMotors.move_absolute(lift_heights[0],127);
+                state = MacroStates::LOOKING;
             }
             break;
 
         case MacroStates::LIFT_STATES:
             
-            lift_intake.set_value(false);
-            wristMotor.move_absolute(375,127);
-            Intake_Rollers.move(0);
-            Scoring_Rollers.move(15);
+            //lift_intake.set_value(false);
+            //wristMotor.move_absolute(375,127);
+            //Intake_Rollers.move(0);
+            //Scoring_Rollers.move(15);
             liftMotors.move_absolute(lift_heights[lift_level],127);
             break;
     }
@@ -624,10 +649,7 @@ void autonomous() {
 
     liftMotors.tare_position();
     liftMotors.move_absolute(intake_height,127);
-    wristMotor.move(-127);
     pros::delay(50);
-    wristMotor.move(0);
-    wristMotor.tare_position();
     
     auto_1();
 
@@ -664,8 +686,9 @@ void autonomous() {
  */
 void opcontrol() {
     
-    Scoring_Rollers.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
-    wristMotor.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);    
+    // Scoring_Rollers.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+
+    state = MacroStates::GRAB;
 
     while (true) {
         
@@ -688,97 +711,66 @@ void opcontrol() {
         }
         
         // get left y and right x positions
-        int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
+        int leftY = -controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
         int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
 
         // move the robot
         if (controller_enable == 1){
-            if(state == MacroStates::LIFTING_INTAKE && leftY > 20)
+            /*if(state == MacroStates::LIFTING_INTAKE && leftY > 20)
             {
                 chassis.arcade(20,rightX);
-            } else {
+            */
                 chassis.arcade(leftY, rightX);
             }
-        }
-
-        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L2))
-            state = MacroStates::LIFTING_INTAKE;
+    
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L1)) {
-            if (state != MacroStates::FLOOR_AND_LOADER_INTAKE)
-            {
-                intake_on_off = 1;
-            } else {
-                if (intake_on_off == 0) {
-                    intake_on_off = 1; 
-                } else if (intake_on_off == -1) {
-                    intake_on_off = 1; 
-                } else if (intake_on_off == 1) {
-                    intake_on_off = -1; 
-                }
+            if(state == MacroStates::LOOKING) {
+                state = MacroStates::GRAB;
+            } else if (state == MacroStates::LIFT_RESET) {
+                // do nothing
+            } else { 
+                state = MacroStates::SCORE;
             }
-
-            lift_intake.set_value(false);
-            state = MacroStates::FLOOR_AND_LOADER_INTAKE;
         }
 
-        if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_LEFT))  {
-            intake_on_off = 0;
+       /* if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_LEFT))  {
             state = MacroStates::IDLE;
-        }
+        } */
         
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R1))
         {
+
+            state = MacroStates::LIFT_STATES;
+
             if (lift_level < Max_Height)
             {
                 lift_level += 1;
             }
-            
-            if(state != MacroStates::LIFT_STATES && lift_level == 1)
-                lift_level = 2;
-            state = MacroStates::LIFT_STATES;
-
-            first_lift = 0;
         }
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_R2))
         {        
-
+            if (state != MacroStates::LIFT_STATES) lift_level = 1;
+            else if (lift_level >= 1) lift_level -= 1;
             state = MacroStates::LIFT_STATES;
-
-            if (first_lift == 1)
-            {
-                lift_level = 1;
-                pros::delay(500);
-                wristMotor.move_absolute(375,127);
-                lift_level = 0;
-            }
-            
-            if (lift_level >= 1)
-            {
-                lift_level -= 1;
-            }
-
-            first_lift = 0;
         }
-
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A))
-        {
-            state = MacroStates::SCORE;
-        }        
+    
+    controller.set_text(2,0," L " + 
+                            std::to_string(static_cast<int>(std::max(liftMotors.get_temperature(0),liftMotors.get_temperature(1)))) + 
+                            " " + std::to_string(static_cast<int>(std::max(
+                                    std::max(drivetrain.leftMotors->get_temperature(0), drivetrain.leftMotors->get_temperature(1)),
+                                    std::max(drivetrain.rightMotors->get_temperature(0), drivetrain.rightMotors->get_temperature(1))))) + 
+                            " " + std::to_string((int)color_is_blue) = (color_is_blue == 1) ? "Blue" : "Red ");
 
         
-    controller.set_text(2,0," I " + std::to_string((int)Intake_Rollers.get_temperature()) + " " + (color_is_blue == 1 ? "Blue" : "Red "));
-//    "D " + std::to_string(static_cast<int>(std::max(
-    //std::max(std::max(drivetrain.leftMotors[0].get_temperature(), drivetrain.leftMotors[1].get_temperature()), drivetrain.leftMotors[1].get_temperature()),
-    //std::max(std::max(drivetrain.rightMotors[0].get_temperature(), drivetrain.rightMotors[1].get_temperature()), drivetrain.rightMotors[1].get_temperature())))) + 
-    
     // controller.set_text(1,0, std::to_string ((int)color_is_blue) = (color_is_blue == 1) ? "Blue" : "Red ");
     //  " - Over temp? " + (intake.is_over_temp() ? "YES" : "NO")););
     // master.set_text(1,0,"Test2");
     // master.set_text(2,0,"Test3");
 
         // delay to save resources
+
         pros::delay(25);                            // Run for 20 ms then update
     }
 }
