@@ -758,10 +758,10 @@ void opcontrol() {
     
     controller.set_text(2,0," L " + 
                             std::to_string(static_cast<int>(std::max(liftMotors.get_temperature(0),liftMotors.get_temperature(1)))) + 
-                            " " + std::to_string(static_cast<int>(std::max(
+                            " D " + std::to_string(static_cast<int>(std::max(
                                     std::max(drivetrain.leftMotors->get_temperature(0), drivetrain.leftMotors->get_temperature(1)),
                                     std::max(drivetrain.rightMotors->get_temperature(0), drivetrain.rightMotors->get_temperature(1))))) + 
-                            " " + std::to_string((int)color_is_blue) = (color_is_blue == 1) ? "Blue" : "Red ");
+                            " " + (color_is_blue == 1 ? "Blue" : "Red "));
 
         
     // controller.set_text(1,0, std::to_string ((int)color_is_blue) = (color_is_blue == 1) ? "Blue" : "Red ");
