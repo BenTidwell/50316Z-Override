@@ -22,6 +22,7 @@ int controller_enable = 1;
 int color_is_blue = 0;
 int first_lift = 1;
 bool lift_tared = false;
+double tuning_constant = 10.0f;
 
 void left_button_pressed() {color_is_blue = 0; pros::screen::set_eraser(0x00FF0000); pros::screen::erase();}
 void right_button_pressed() {color_is_blue = 1; pros::screen::set_eraser(0x000000FF); pros::screen::erase();}
@@ -39,9 +40,9 @@ int lift_level = 0; // for Lift state state
 int Max_Height = 10;  // for lift states
 u_int32_t timer = pros::millis(); // timer for state changes
 float ypos_for_states; //for resetting lift after scoring and backing up
-MacroStates state = MacroStates::GRAB;
-int lift_heights[12]={0,400,650,700,900,1300,1500,1850,2000,2350,2600,2700};
-
+MacroStates state = MacroStates::IDLE;
+//int lift_heights[12]={0,400,650,700,900,1300,1500,1850,2000,2350,2600,2700};
+int lift_heights[12]={0,450/3,680/3,750/3,1000/3,1350/3,1550/3,1900/3,2100/3,2400/3,2600/3,2700/3};
 //Structure we will use later for a bunch of variables needed for AprilTag proccesing. 
 struct Tag_Detection
 {
@@ -102,7 +103,7 @@ lemlib::Drivetrain drivetrain(&left_motors, // left motor group
                               2 // horizontal drift is 2 (for now)
 );
 
-pros::MotorGroup liftMotors({3,-7}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
+pros::MotorGroup liftMotors({-3,7}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
 pros::Motor Scoring_Rollers({11}, pros::MotorGearset::green,pros::v5::MotorEncoderUnits::degrees);
 pros::Motor Intake_Rollers({17}, pros::MotorGearset::blue,pros::v5::MotorEncoderUnits::degrees);
 
@@ -339,7 +340,7 @@ state = MacroStates::GRAB;
 
 pros::delay(1000);
 
-lift_level = 0;
+lift_level = 1;
 state = MacroStates::LIFT_STATES;
 
 chassis.moveToPoint(70,22,3000,{.forwards = false});
@@ -347,12 +348,16 @@ chassis.waitUntilDone();
 
 chassis.turnToHeading(-90, 1000);
 
-chassis.moveToPoint(85,24,3000,{.forwards = false});
+chassis.moveToPoint(85,27,3000,{.forwards = false});
 pros::delay(1000);
 state = MacroStates::SCORE;
 
 chassis.waitUntilDone();
 
+pros::delay(1000);
+
+//chassis.moveToPoint(70,58,3000);
+//chassis.waitUntilDone();
 
 /*
 chassis.moveToPoint(124,72,3000);
@@ -446,14 +451,14 @@ void macro_state() {
             {
                 if (((left_color_sensor.get_hue()<120) && left_color_sensor.get_proximity()>=255) || 
                 (right_color_sensor.get_hue()<120 && right_color_sensor.get_proximity()>=255)) {
-                    Intake_Rollers.move(100);
+                    Intake_Rollers.move(80);
                 } else {
                     Intake_Rollers.move(0);
                 }
             } else {
                 if ((((left_color_sensor.get_hue()<330) && (left_color_sensor.get_hue()>35)) && left_color_sensor.get_proximity()>=255) 
                 || (((right_color_sensor.get_hue()<330) && (right_color_sensor.get_hue()>35)) && right_color_sensor.get_proximity()>=255)) {
-                    Intake_Rollers.move(100);
+                    Intake_Rollers.move(80);
                 } else {
                     Intake_Rollers.move(0);
                 }
@@ -516,8 +521,9 @@ void macro_state() {
             pros::delay(0);                        // Add delay if needed
             liftMotors.move_absolute(0,127);
             */
-           
-           if (lift_intake_sensor.get_distance()<40)
+
+           //Changes the distance from the stack that we want to grab based off the velocity of the robot 
+           if (lift_intake_sensor.get_distance()<15.0+(vert_rotation_sensor.get_velocity()/36000.0*2.0*3.14159*27.0*-1.0*tuning_constant))
            {
             state = MacroStates::GRAB; 
             }
@@ -527,14 +533,14 @@ void macro_state() {
         case MacroStates::GRAB:
             claw_pnematic.set_value(false);
 
-            if(liftMotors.get_position() < 50)
-                liftMotors.move_absolute(100,127);
+            //if(liftMotors.get_position() < 50)
+                liftMotors.move_absolute(66,127);
             
             break;
 
         case MacroStates::SCORE:
         
-        liftMotors.move(-127);
+        liftMotors.move(-42);
         pros::delay(100);
         liftMotors.move(0);
         claw_pnematic.set_value(true);
@@ -579,7 +585,7 @@ void macro_state() {
             break;
     }
 
-    pros::delay(25);
+    pros::delay(10);
     }
 }   
 
@@ -650,7 +656,6 @@ void autonomous() {
 
     liftMotors.tare_position_all();
     lift_tared = true;
-    liftMotors.move_absolute(intake_height,127);
     pros::delay(50);
     
     auto_1();
@@ -690,13 +695,14 @@ void opcontrol() {
     
     // Scoring_Rollers.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
 
-    state = MacroStates::GRAB;
-
     if(!lift_tared) {
         liftMotors.tare_position_all();
         lift_tared = true;
     }
 
+    state = MacroStates::GRAB;
+
+    
     while (true) {
         
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_B))
